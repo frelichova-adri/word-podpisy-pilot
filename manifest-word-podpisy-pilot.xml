@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>7f658f5f-f2f6-4a8c-87fb-c2b8eb96721f</Id>
+  <Version>0.1.0.0</Version>
+  <ProviderName>Atelier DEK - pilot</ProviderName>
+  <DefaultLocale>cs-CZ</DefaultLocale>
+  <DisplayName DefaultValue="Podpisy (pilot)"/>
+  <Description DefaultValue="Vkládání podpisů techniků do dokumentu. Pilot s testovacími daty."/>
+  <IconUrl DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/icons/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/icons/icon-80.png"/>
+  <SupportUrl DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/"/>
+  <AppDomains>
+    <AppDomain>https://frelichova-adri.github.io</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document"/>
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/taskpane.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="PodpisyPilot.Group">
+                <Label resid="Skupina.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Ikona.16"/>
+                  <bt:Image size="32" resid="Ikona.32"/>
+                  <bt:Image size="80" resid="Ikona.80"/>
+                </Icon>
+                <Control xsi:type="Button" id="PodpisyPilot.Otevrit">
+                  <Label resid="Tlacitko.Label"/>
+                  <Supertip>
+                    <Title resid="Tlacitko.Label"/>
+                    <Description resid="Tlacitko.Popis"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Ikona.16"/>
+                    <bt:Image size="32" resid="Ikona.32"/>
+                    <bt:Image size="80" resid="Ikona.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>PodpisyPilotPane</TaskpaneId>
+                    <SourceLocation resid="Panel.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Ikona.16" DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/icons/icon-16.png"/>
+        <bt:Image id="Ikona.32" DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/icons/icon-32.png"/>
+        <bt:Image id="Ikona.80" DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/icons/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Panel.Url" DefaultValue="https://frelichova-adri.github.io/word-podpisy-pilot/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Skupina.Label" DefaultValue="Podpisy"/>
+        <bt:String id="Tlacitko.Label" DefaultValue="Podpisy"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Tlacitko.Popis" DefaultValue="Otevře panel pro vložení podpisu technika (pilot)."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

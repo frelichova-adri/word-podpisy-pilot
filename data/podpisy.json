@@ -1,0 +1,68 @@
+{
+  "verze": 1,
+  "upraveno": "2026-12-03",
+  "firma": "TESTOVACÍ FIRMA a.s.",
+  "logo": "obrazky/logo.png",
+  "technici": [
+    {
+      "klic": "NOVAK",
+      "jmeno": "Ing. Jan Novák",
+      "email": "jan.novak@example.cz",
+      "telefon": "+420 123 456 789",
+      "predlozka": "V",
+      "mesto": "Praze",
+      "podpis": "obrazky/NOVAK.png",
+      "aktivni": true
+    },
+    {
+      "klic": "SVOBODOVA",
+      "jmeno": "Petra Svobodová",
+      "email": "petra.svobodova@example.cz",
+      "telefon": "+420 123 456 790",
+      "predlozka": "Ve",
+      "mesto": "Zlíně",
+      "podpis": "obrazky/SVOBODOVA.png",
+      "aktivni": true
+    },
+    {
+      "klic": "DVORAK",
+      "jmeno": "Ing. Karel Dvořák",
+      "email": "karel.dvorak@example.cz",
+      "telefon": "+420 123 456 791",
+      "predlozka": "V",
+      "mesto": "Brně",
+      "podpis": "obrazky/DVORAK.png",
+      "aktivni": true
+    },
+    {
+      "klic": "CERNA",
+      "jmeno": "Bc. Eva Černá",
+      "email": "eva.cerna@example.cz",
+      "telefon": "+420 123 456 792",
+      "predlozka": "V",
+      "mesto": "Plzni",
+      "podpis": "obrazky/CERNA.png",
+      "aktivni": true
+    },
+    {
+      "klic": "PROCHAZKA",
+      "jmeno": "Josef Procházka, DiS",
+      "email": "josef.prochazka@example.cz",
+      "telefon": "+420 123 456 793",
+      "predlozka": "V",
+      "mesto": "Ostravě",
+      "podpis": "obrazky/PROCHAZKA.png",
+      "aktivni": true
+    },
+    {
+      "klic": "MAREK",
+      "jmeno": "Ing. arch. Tomáš Marek, Ph.D.",
+      "email": "tomas.marek@example.cz",
+      "telefon": "+420 123 456 794",
+      "predlozka": "V",
+      "mesto": "Uherském Hradišti",
+      "podpis": "obrazky/MAREK.png",
+      "aktivni": true
+    }
+  ]
+}

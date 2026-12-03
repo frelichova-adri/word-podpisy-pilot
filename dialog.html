@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Podpisy – složka / správa</title>
+  <link rel="stylesheet" href="styles.css?v=0.1.0">
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head>
+<body>
+  <div class="dlg">
+    <h1 id="nadpis">Podpisy</h1>
+    <div id="zprava" class="zprava" hidden></div>
+
+    <div id="pripojeni">
+      <div class="rada">
+        <button id="b-povolit" hidden class="hlavni" style="width:auto">Povolit přístup ke složce</button>
+        <button id="b-vybrat">Vybrat složku s daty…</button>
+        <button id="b-zavrit">Zavřít</button>
+      </div>
+      <div id="slozka-info" class="mensi"></div>
+    </div>
+
+    <div id="vytvorit" hidden>
+      <p>Ve vybrané složce není soubor <code>podpisy.json</code>. Můžete do ní zkopírovat testovací data z webu a dál je upravovat zde.</p>
+      <button id="b-vytvorit" class="hlavni" style="width:auto">Vytvořit z testovacích dat</button>
+    </div>
+
+    <div id="editor" hidden>
+      <h2>Technici</h2>
+      <table class="tab" id="tab"></table>
+      <div class="rada"><button id="b-novy">+ Nový technik</button></div>
+
+      <div id="formular">
+        <div class="dva">
+          <div class="pole"><label for="f-jmeno">Jméno (včetně titulů)</label><input id="f-jmeno" type="text"></div>
+          <div class="pole"><label for="f-klic">Klíč (velkými, bez háčků)</label><input id="f-klic" type="text"></div>
+          <div class="pole"><label for="f-email">E-mail</label><input id="f-email" type="email"></div>
+          <div class="pole"><label for="f-tel">Telefon</label><input id="f-tel" type="text"></div>
+          <div class="pole"><label for="f-pred">Předložka (V / Ve)</label><input id="f-pred" type="text" value="V"></div>
+          <div class="pole"><label for="f-mesto">Město (tvar po předložce, např. Praze)</label><input id="f-mesto" type="text"></div>
+        </div>
+        <div class="pole"><label><input type="checkbox" id="f-akt" checked> Aktivní (zobrazuje se v panelu)</label></div>
+        <div class="pole"><label for="f-podpis">Podpis (obrázek PNG/JPG, nejlépe oříznutý na průhledném pozadí)</label>
+          <input id="f-podpis" type="file" accept="image/png,image/jpeg"> <img id="f-podpis-nahled" class="mini" alt="">
+        </div>
+        <div class="rada">
+          <button id="b-pouzit" class="hlavni" style="width:auto">Použít změny u technika</button>
+          <button id="b-smazat" class="nebezpecne">Smazat technika</button>
+        </div>
+      </div>
+
+      <h2>Společné údaje</h2>
+      <div class="dva">
+        <div class="pole"><label for="g-firma">Firma (zobrazí se tučně v podpisu)</label><input id="g-firma" type="text"></div>
+        <div class="pole"><label for="g-logo">Logo (obrázek)</label><input id="g-logo" type="file" accept="image/png,image/jpeg"> <img id="g-logo-nahled" class="mini" alt=""></div>
+      </div>
+
+      <div class="rada">
+        <button id="b-ulozit" class="hlavni" style="width:auto">Uložit vše do složky</button>
+        <span id="zmeny" class="mensi"></span>
+      </div>
+      <p class="mensi">Před uložením se původní <code>podpisy.json</code> zálohuje do podsložky <code>zaloha</code>. Ostatní uživatelé uvidí změnu po „Aktualizovat ze složky…“.</p>
+    </div>
+  </div>
+
+  <script src="common.js?v=0.1.0"></script>
+  <script src="dialog.js?v=0.1.0"></script>
+</body>
+</html>
