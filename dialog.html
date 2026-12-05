@@ -3,18 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Podpisy – výběr složky</title>
-  <link rel="stylesheet" href="styles.css?v=0.3.0">
+  <title>Podpisy – načtení ze složky</title>
+  <link rel="stylesheet" href="styles.css?v=0.3.1">
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
 </head>
 <body>
   <div class="dlg">
-    <h1>Výběr složky s podpisy</h1>
-    <p>Vyberte složku, ve které leží tabulka <code>technici.xlsx</code> a podsložka <code>obrazky</code> (zatím testovací <code>test-podpisy</code>). Stačí jednou, výběr si prohlížeč zapamatuje.</p>
+    <h1>Načtení podpisů ze složky</h1>
+    <p>Složka musí obsahovat <code>technici.xlsx</code> a podsložku <code>obrazky</code> (zatím testovací <code>test-podpisy</code>).</p>
     <div id="zprava" class="zprava" hidden></div>
-    <div class="rada"><button id="b-vybrat" class="hlavni" style="width:auto">Vybrat složku…</button><button id="b-zavrit">Zavřít</button></div>
+    <div class="rada">
+      <button id="b-pouzit" class="hlavni" style="width:auto" hidden>Načíst ze zapamatované složky</button>
+      <button id="b-vybrat">Vybrat složku…</button>
+      <button id="b-zavrit">Zavřít</button>
+    </div>
+    <div id="info" class="mensi"></div>
   </div>
-  <script src="common.js?v=0.3.0"></script>
-  <script src="dialog.js?v=0.3.0"></script>
+  <script src="common.js?v=0.3.1"></script>
+  <script src="dialog.js?v=0.3.1"></script>
 </body>
 </html>

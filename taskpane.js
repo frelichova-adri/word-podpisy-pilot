@@ -13,31 +13,37 @@
   async function zeSlozky(h, prev) { return PD.nactiDataset(PD.slozkaReader(h), prev, SOUBOR_XLSX); }
 
   async function nactiData(zGestem) {
-    $('nacist').hidden = true; $('vybrat').hidden = true; varovani([]);
-    stav('Načítám data…');
+    varovani([]); stav('Načítám data…');
     let novy = null;
+    const cache = await PD.kvGet('dataset').catch(() => null);
+    const h = await PD.kvGet('handle').catch(() => null);
+    $('nacist').textContent = 'Načíst ze složky…';
     try {
-      {
-        const cache = await PD.kvGet('dataset');
-        const h = await PD.kvGet('handle').catch(() => null);
-        if (!h) { $('vybrat').hidden = false; ds = cache || null; stav('Složka ještě není vybraná – klikněte na „Vybrat složku…“.' + (cache ? ' Zatím je zobrazena poslední kopie.' : '')); }
-        else {
-          let p = 'prompt'; try { p = await h.queryPermission({ mode: 'read' }); } catch (e) { }
-          if (p !== 'granted' && zGestem) { try { p = await h.requestPermission({ mode: 'read' }); } catch (e) { } }
-          if (p === 'granted') {
-            try { novy = await zeSlozky(h, cache && cache.zdroj === 'slozka' ? cache : null); await PD.kvSet('dataset', novy); stav(`Zdroj: složka „${h.name}“ · načteno ${kdy(novy.ts)}`); }
-            catch (e) { ds = cache; stav('Složku se nepodařilo přečíst (' + e.message + ').' + (cache ? ` Používám poslední kopii z ${kdy(cache.ts)}.` : '')); $('nacist').hidden = false; $('vybrat').hidden = false; }
-          } else {
-            ds = cache; $('nacist').hidden = false; $('vybrat').hidden = false;
-            stav('Prohlížeč chce znovu potvrdit přístup ke složce – klikněte na „Načíst z L:“.' + (cache ? ` Zatím je zobrazena poslední kopie z ${kdy(cache.ts)}.` : ''));
-          }
+      if (!h) {
+        ds = cache || null;
+        stav(cache ? `Zobrazena poslední kopie z ${kdy(cache.ts)}. Aktuální data: „Načíst ze složky…“.` : 'Data ještě nejsou načtená – klikněte na „Načíst ze složky…“.');
+      } else {
+        let p = 'prompt'; try { p = await h.queryPermission({ mode: 'read' }); } catch (e) { }
+        if (p !== 'granted' && zGestem) { try { p = await h.requestPermission({ mode: 'read' }); } catch (e) { } }
+        if (p === 'granted') {
+          try { novy = await zeSlozky(h, cache && cache.zdroj === 'slozka' ? cache : null); await PD.kvSet('dataset', novy); stav(`Zdroj: složka „${h.name}“ · načteno ${kdy(novy.ts)}`); }
+          catch (e) { ds = cache; stav('Složku se nepodařilo přečíst (' + e.message + ').' + (cache ? ` Používám poslední kopii z ${kdy(cache.ts)}.` : '')); }
+        } else {
+          ds = cache;
+          stav('Prohlížeč chce znovu potvrdit přístup ke složce – klikněte na „Načíst ze složky…“.' + (cache ? ` Zatím je zobrazena poslední kopie z ${kdy(cache.ts)}.` : ''));
         }
       }
-    } catch (e) { stav('Data se nepodařilo načíst: ' + e.message); ds = ds || null; }
-    if (novy) { ds = novy; varovani(novy.varovani); }
-    else if (ds) varovani(ds.varovani);
+    } catch (e) { stav('Data se nepodařilo načíst: ' + e.message); }
+    if (novy) { ds = novy; varovani(novy.varovani); } else if (ds) varovani(ds.varovani);
     if (vybrany && ds) vybrany = (ds.technici.find(t => t.klic === vybrany.klic)) || null;
     vykresliSeznam(); if (vybrany) vyber(vybrany); else $('nahled-box').hidden = true;
+  }
+
+  // tlačítko: nejdřív zkusit přímo (stav z panelu), jinak dialog
+  async function nacistTlacitko() {
+    const h = await PD.kvGet('handle').catch(() => null);
+    if (h) { try { if ((await h.requestPermission({ mode: 'read' })) === 'granted') return nactiData(true); } catch (e) { } }
+    otevriDialog();
   }
 
   function vykresliSeznam() {
@@ -77,9 +83,21 @@
     const url = new URL('dialog.html', location.href).href;
     Office.context.ui.displayDialogAsync(url, { height: 40, width: 35, displayInIframe: false }, res => {
       if (res.status !== Office.AsyncResultStatus.Succeeded) { hlaska('Dialog se nepodařilo otevřít: ' + res.error.message, true); return; }
-      dialog = res.value;
-      dialog.addEventHandler(Office.EventType.DialogMessageReceived, a => { try { dialog.close(); } catch (e) { } nactiData(false); });
-      dialog.addEventHandler(Office.EventType.DialogEventReceived, () => nactiData(false));
+      dialog = res.value; let casti = [];
+      dialog.addEventHandler(Office.EventType.DialogMessageReceived, async a => {
+        let m; try { m = JSON.parse(a.message); } catch (e) { return; }
+        if (m.t === 'dil') casti[m.i] = m.d;
+        else if (m.t === 'zavreno') { try { dialog.close(); } catch (e) { } }
+        else if (m.t === 'konec') {
+          try { dialog.close(); } catch (e) { }
+          try {
+            if (casti.length !== m.n || casti.some(x => x === undefined)) throw new Error('data z dialogu dorazila neúplná');
+            const novy = JSON.parse(casti.join('')); await PD.kvSet('dataset', novy); ds = novy;
+            stav(`Zdroj: složka „${novy.zdroj === 'slozka' ? 'vybraná v dialogu' : ''}“ · načteno ${kdy(novy.ts)}`); varovani(novy.varovani);
+            vykresliSeznam();
+          } catch (e) { stav('Převzetí dat z dialogu selhalo: ' + e.message); }
+        }
+      });
     });
   }
 
@@ -88,8 +106,7 @@
     try { Office.context.officeTheme && Office.context.document.addHandlerAsync && 0; } catch (e) { }
     $('hledat').oninput = vykresliSeznam;
     $('vlozit').onclick = vloz;
-    $('nacist').onclick = () => nactiData(true);
-    $('vybrat').onclick = otevriDialog;
+    $('nacist').onclick = nacistTlacitko;
     nactiData(false);
   }
   Office.onReady(() => init());

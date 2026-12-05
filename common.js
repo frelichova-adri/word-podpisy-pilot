@@ -1,7 +1,7 @@
 /* common.js – sdílené funkce pro panel (taskpane.js) i dialog (dialog.js)
    PILOT v0.2 – data z Excelu (.xlsx) a skenů podpisů ve složce (web nebo síťová složka). */
 const PD = (() => {
-  const VERZE = '0.3.0';
+  const VERZE = '0.3.1';
 
   /* ---------- pomocné ---------- */
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
