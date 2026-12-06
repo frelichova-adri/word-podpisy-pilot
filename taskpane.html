@@ -3,19 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Podpisy (pilot)</title>
-  <link rel="stylesheet" href="styles.css?v=0.3.1">
+  <title>Atelier DEK – Podpisy</title>
+  <link rel="stylesheet" href="styles.css?v=0.4.1">
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
 </head>
 <body>
   <header>
     <h1>Podpisy</h1>
-    <span class="pilot">PILOT</span>
   </header>
 
   <section>
-    <input id="hledat" type="search" placeholder="Hledat technika (jméno nebo klíč)…" autocomplete="off">
-    <ul id="seznam" role="listbox" aria-label="Technici"></ul>
+    <div class="combo" id="combo">
+      <input id="hledat" type="text" role="combobox" aria-expanded="false" aria-controls="seznam" aria-autocomplete="list"
+             placeholder="Hledat technika (jméno a příjmení)" autocomplete="off">
+      <button id="sipka" type="button" class="sipka" aria-label="Rozbalit seznam techniků" tabindex="-1">▾</button>
+      <ul id="seznam" role="listbox" aria-label="Technici" hidden></ul>
+    </div>
+  </section>
+
+  <section id="oblibene-box">
+    <h2>Oblíbené</h2>
+    <ul id="oblibene" class="oblibene"></ul>
+    <div id="oblibene-prazdne" class="mensi">Hvězdičkou ☆ v seznamu techniků přidáte jméno do oblíbených.</div>
   </section>
 
   <section id="nahled-box" hidden>
@@ -24,17 +33,20 @@
     <div id="hlaska" role="status"></div>
   </section>
 
-  <section class="zdroj">
-    <h2>Zdroj dat: složka na síti</h2>
-    <div class="mensi">Údaje se načítají ze sdílené složky na síti. Na webu (GitHub) nejsou žádná data, jen kód panelu.</div>
-    <div class="tlacitka">
-      <button id="nacist">Načíst ze složky…</button>
+  <section class="data">
+    <h2>Data</h2>
+    <div id="aktualizace" class="banner" hidden>
+      <span id="aktualizace-text">Data na síti byla změněna.</span>
+      <button id="aktualizace-btn">Aktualizovat</button>
     </div>
     <div id="stav" class="stav"></div>
-    <ul id="varovani" class="varovani"></ul>
+    <div class="tlacitka"><button id="nacist">Načíst / aktualizovat data</button></div>
+    <details id="varovani-box" hidden><summary id="varovani-souhrn"></summary><ul id="varovani" class="varovani"></ul></details>
   </section>
 
-  <script src="common.js?v=0.3.1"></script>
-  <script src="taskpane.js?v=0.3.1"></script>
+  <footer id="kontakt" class="mensi" hidden></footer>
+
+  <script src="common.js?v=0.4.1"></script>
+  <script src="taskpane.js?v=0.4.1"></script>
 </body>
 </html>

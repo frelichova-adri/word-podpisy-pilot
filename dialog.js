@@ -1,4 +1,4 @@
-/* dialog.js – výběr / načtení složky (File System Access API). v0.3.1
+/* dialog.js – výběr / načtení složky (File System Access API). v0.4.1
    Načtená data se do panelu posílají ZPRÁVAMI (messageParent po částech), protože v Wordu na webu panel (iframe)
    a dialog (samostatné okno) nemusí sdílet úložiště prohlížeče. Složka se čte jen zde, nic se neposílá na web. */
 (() => {
@@ -9,7 +9,7 @@
 
   async function nacti(h) {
     zprava('Čtu složku…');
-    const ds = await PD.nactiDataset(PD.slozkaReader(h), null, 'technici.xlsx', (i, n) => zprava(`Načítám podpisy ${i}/${n}…`));
+    const ds = await PD.nactiDataset(PD.slozkaReader(h), null, 'podpisy_technici.xlsx', (i, n) => zprava(`Načítám podpisy ${i}/${n}…`));
     try { await PD.kvSet('handle', h); await PD.kvSet('dataset', ds); } catch (e) { /* úložiště dialogu je jen bonus */ }
     const txt = JSON.stringify(ds), CHUNK = 20000, n = Math.ceil(txt.length / CHUNK);
     zprava(`Předávám data panelu (${Math.round(txt.length / 1024)} kB)…`);

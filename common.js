@@ -1,7 +1,7 @@
 /* common.js – sdílené funkce pro panel (taskpane.js) i dialog (dialog.js)
    PILOT v0.2 – data z Excelu (.xlsx) a skenů podpisů ve složce (web nebo síťová složka). */
 const PD = (() => {
-  const VERZE = '0.3.1';
+  const VERZE = '0.4.1';
 
   /* ---------- pomocné ---------- */
   const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -55,12 +55,14 @@ const PD = (() => {
     }
     return out;
   }
-  async function xlsxRadky(buf) {
+  async function xlsxRadky(buf, nazevListu) {
     const z = zipPolozky(buf);
     const txt = async n => { if (!z[n]) throw new Error('V sešitu chybí část ' + n); return new TextDecoder().decode(await z[n]()); };
     const dom = s => new DOMParser().parseFromString(s, 'application/xml');
     const wb = dom(await txt('xl/workbook.xml'));
-    const list = wb.getElementsByTagName('sheet')[0];
+    const listy = [...wb.getElementsByTagName('sheet')];
+    let list = nazevListu ? listy.find(l => norm(l.getAttribute('name')) === norm(nazevListu)) : listy[0];
+    if (!list && nazevListu) return null;
     if (!list) throw new Error('Sešit neobsahuje žádný list.');
     const rid = list.getAttribute('r:id') || list.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
     const rels = dom(await txt('xl/_rels/workbook.xml.rels'));
@@ -87,9 +89,9 @@ const PD = (() => {
         const t = c.getAttribute('t'); let v = '';
         if (t === 'inlineStr') v = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
         else { const ve = c.getElementsByTagName('v')[0]; v = ve ? ve.textContent : ''; if (t === 's') v = sdileny[+v] ?? ''; }
-        ra[sloupec(c.getAttribute('r'))] = String(v).trim();
+        ra[sloupec(c.getAttribute('r'))] = String(v);
       }
-      if (ra.some(x => x)) radky.push(Array.from(ra, x => x ?? ''));
+      if (ra.some(x => x && String(x).trim())) radky.push(Array.from(ra, x => x ?? ''));
     }
     return radky;
   }
@@ -123,14 +125,29 @@ const PD = (() => {
 
   /* ---------- sestavení datasetu z tabulky a obrázků ---------- */
   const ALIASY = { AKTIVNI: 'aktivni', POUZIT: 'aktivni', KLIC: 'klic', AUTOMATICKYTEXT: 'klic', PREDLOZKA: 'predlozka', MESTO: 'mesto',
-    FIRMA: 'firma', JMENO: 'jmeno', EMAIL: 'email', TELEFON: 'telefon', PODPIS: 'podpis', LOGO: 'logo' };
+    FIRMA: 'firma', JMENO: 'jmeno', JMENA: 'jmeno', PRIJMENI: 'prijmeni', TITULPRED: 'titulpred', TITULZA: 'titulza',
+    EMAIL: 'email', TELEFON: 'telefon', PODPIS: 'podpis', LOGO: 'logo', RAZITKO: 'logo' };
   const NE = new Set(['NE', 'N', '0', 'FALSE', 'X', 'NEAKTIVNI']);
+  const cestaObr = x => String(x || '').trim().replace(/\\/g, '/');
+
+  async function seznamSouboru(reader, dir) { return reader.typ === 'slozka' ? reader.seznam(dir) : null; }
+
+  /* podpis stavu složky (xlsx + šablona + skeny): změna = nová data na síti */
+  async function podpisSlozky(reader, xlsx, vzor) {
+    const casti = [];
+    const f = async n => { try { const x = await reader.soubor(n); casti.push(`${n}|${x.lastModified}|${x.size}`); } catch (e) { casti.push(n + '|chybi'); } };
+    await f(xlsx); if (vzor) await f(vzor);
+    const dir = await reader.seznam('obrazky');
+    for (const n of dir.sort()) await f('obrazky/' + n);
+    return casti.join(';');
+  }
 
   async function nactiDataset(reader, prev, preferovanySoubor, progress) {
     const varovani = [];
-    let xlsx = preferovanySoubor;
+    let xlsx = preferovanySoubor, vzorNazev = null;
     if (reader.typ === 'slozka') {
-      const x = (await reader.seznam('')).filter(n => /\.xlsx$/i.test(n) && !n.startsWith('~$'));
+      const vse = await reader.seznam('');
+      const x = vse.filter(n => /\.xlsx$/i.test(n) && !n.startsWith('~$'));
       if (!x.length) throw new Error('Ve složce není žádný soubor .xlsx s údaji techniků.');
       if (x.length === 1) xlsx = x[0];
       else {
@@ -141,19 +158,32 @@ const PD = (() => {
         }
         varovani.push(`Ve složce je víc souborů .xlsx, používám „${xlsx}“.`);
       }
+      const d = vse.filter(n => /\.docx$/i.test(n) && !n.startsWith('~$'));
+      if (d.length) { vzorNazev = d.find(n => /vzor/i.test(n)) || d[0]; if (d.length > 1) varovani.push(`Ve složce je víc souborů .docx, jako vzor podpisu používám „${vzorNazev}“.`); }
     }
-    const radky = await xlsxRadky(await (await reader.soubor(xlsx)).arrayBuffer());
+    const buf = await (await reader.soubor(xlsx)).arrayBuffer();
+    const radky = await xlsxRadky(buf);
     if (radky.length < 2) throw new Error('Tabulka je prázdná (chybí řádek se záhlavím nebo data).');
     const sl = {}; radky[0].forEach((h, i) => { const a = ALIASY[norm(h)]; if (a && !(a in sl)) sl[a] = i; });
-    for (const povinne of ['jmeno', 'email', 'telefon']) if (!(povinne in sl)) throw new Error(`V tabulce chybí sloupec „${povinne.toUpperCase()}“.`);
-    const hodn = (r, k) => (k in sl ? (r[sl[k]] ?? '') : '');
+    const novyFormat = 'prijmeni' in sl;
+    const povinne = novyFormat ? ['jmeno', 'prijmeni', 'email', 'telefon'] : ['jmeno', 'email', 'telefon'];
+    for (const p of povinne) if (!(p in sl)) throw new Error(`V tabulce chybí sloupec „${p.toUpperCase()}“.`);
+    const hodn = (r, k) => (k in sl ? String(r[sl[k]] ?? '').trim() : '');
+
+    // list „Nastaveni“ (volitelný): kontaktní osoba apod.
+    const nastaveni = {};
+    try {
+      const nr = await xlsxRadky(buf, 'Nastaveni');
+      if (nr) for (const r of nr.slice(1)) if (r[0]) nastaveni[norm(r[0])] = String(r[1] ?? '').trim();
+    } catch (e) { /* bez nastavení */ }
 
     const nazvyObr = reader.typ === 'slozka' ? new Map((await reader.seznam('obrazky')).map(n => [n.toLowerCase(), n])) : null;
-    const najdi = async (zaklad, vyslovne) => {          // vrátí relativní cestu obrázku nebo null
-      if (vyslovne) { const n = vyslovne.includes('/') ? vyslovne : 'obrazky/' + vyslovne; if (nazvyObr) { const sk = nazvyObr.get(n.replace(/^obrazky\//, '').toLowerCase()); return sk ? 'obrazky/' + sk : null; } return n; }
+    const najdi = async (zaklad, vyslovne) => {
+      if (vyslovne) { const n = cestaObr(vyslovne); const rel = n.includes('/') ? n : 'obrazky/' + n;
+        if (nazvyObr) { const sk = nazvyObr.get(rel.replace(/^obrazky\//i, '').toLowerCase()); return sk ? 'obrazky/' + sk : null; } return rel; }
       for (const pri of ['png', 'jpg', 'jpeg']) {
         if (nazvyObr) { const sk = nazvyObr.get((zaklad + '.' + pri).toLowerCase()); if (sk) return 'obrazky/' + sk; }
-        else { try { await reader.soubor(`obrazky/${zaklad}.${pri}`); return `obrazky/${zaklad}.${pri}`; } catch (e) { /* zkusit další příponu */ } }
+        else { try { await reader.soubor(`obrazky/${zaklad}.${pri}`); return `obrazky/${zaklad}.${pri}`; } catch (e) { /* další přípona */ } }
       }
       return null;
     };
@@ -161,9 +191,8 @@ const PD = (() => {
     const nactiObr = async cesta => {
       if (!cesta || cesta in images) return;
       try {
-        const f = await reader.soubor(cesta);
-        const s = stare[cesta];
-        if (reader.typ === 'slozka' && s && s.lm === f.lastModified && s.size === f.size) { images[cesta] = s; return; }   // beze změny
+        const f = await reader.soubor(cesta); const s0 = stare[cesta];
+        if (reader.typ === 'slozka' && s0 && s0.lm === f.lastModified && s0.size === f.size) { images[cesta] = s0; return; }
         images[cesta] = { url: await blobToDataURL(f), lm: f.lastModified, size: f.size };
       } catch (e) { images[cesta] = null; }
     };
@@ -171,17 +200,24 @@ const PD = (() => {
     const technici = []; const klice = new Set();
     for (let i = 1; i < radky.length; i++) {
       const r = radky[i];
-      const jmeno = hodn(r, 'jmeno'); if (!jmeno && !hodn(r, 'klic')) continue;
+      const krestni = hodn(r, 'jmeno'), prijmeni = hodn(r, 'prijmeni');
+      if (!krestni && !prijmeni && !hodn(r, 'klic')) continue;
       const aktivni = !NE.has(norm(hodn(r, 'aktivni')));
-      let klic = norm(hodn(r, 'klic')) || kliceZJmena(jmeno);
+      let tp = hodn(r, 'titulpred'), tz = hodn(r, 'titulza');
+      tp = tp ? tp + ' ' : '';
+      tz = tz ? ', ' + tz.replace(/^[,\s]+/, '') : '';
+      const jmeno = novyFormat ? `${tp}${krestni} ${prijmeni}${tz}`.replace(/\s+/g, ' ').trim() : krestni;
+      let klic = norm(hodn(r, 'klic')) || kliceZJmena(novyFormat ? prijmeni : krestni);
       let predlozka = hodn(r, 'predlozka'), mesto = hodn(r, 'mesto');
       if (!predlozka) { const m = /^(Ve?)\s+(.+)$/i.exec(mesto); if (m) { predlozka = m[1]; mesto = m[2]; } else predlozka = 'V'; }
-      const t = { klic, jmeno, email: hodn(r, 'email'), telefon: hodn(r, 'telefon'), predlozka, mesto, firma: hodn(r, 'firma'), aktivni, radek: i + 1,
+      const t = { klic, jmeno, titulpred: tp, krestni: novyFormat ? krestni : '', prijmeni: novyFormat ? prijmeni : '', titulza: tz,
+        email: hodn(r, 'email'), telefon: hodn(r, 'telefon'), predlozka, mesto, firma: hodn(r, 'firma'), aktivni, radek: i + 1,
         podpisNazev: hodn(r, 'podpis'), logoNazev: hodn(r, 'logo') };
       if (aktivni) {
         if (!jmeno) varovani.push(`Řádek ${t.radek}: chybí jméno.`);
         if (!t.email.includes('@')) varovani.push(`${klic}: e-mail nevypadá správně.`);
         if (!t.telefon) varovani.push(`${klic}: chybí telefon.`);
+        if (!mesto) varovani.push(`${klic}: chybí město.`);
         if (klice.has(klic)) varovani.push(`Klíč ${klic} je v tabulce víckrát (řádek ${t.radek}).`);
       }
       klice.add(klic); technici.push(t);
@@ -190,13 +226,16 @@ const PD = (() => {
     for (const t of aktivni) {
       if (progress) progress(++n, aktivni.length);
       t.podpis = await najdi(t.klic, t.podpisNazev);
-      if (!t.podpis) varovani.push(`${t.klic}: chybí sken podpisu (obrazky/${t.podpisNazev || t.klic + '.png'}).`);
-      t.logo = await najdi('logo', t.logoNazev);
+      if (!t.podpis) varovani.push(`${t.klic}: chybí sken podpisu (${t.podpisNazev ? cestaObr(t.podpisNazev) : 'obrazky/' + t.klic + '.png'}).`);
+      t.logo = await najdi('razitko', t.logoNazev) || await najdi('logo', '');
+      if (!t.logo) varovani.push(`${t.klic}: chybí razítko/logo.`);
       await nactiObr(t.podpis); await nactiObr(t.logo);
       if (t.podpis && !images[t.podpis]) varovani.push(`${t.klic}: sken podpisu se nepodařilo načíst.`);
     }
-    if (aktivni.length && !aktivni.some(t => t.logo)) varovani.push('Chybí logo (obrazky/logo.png) – podpis se vloží bez loga.');
-    return { zdroj: reader.typ, soubor: xlsx, ts: new Date().toISOString(), technici, images, varovani };
+    let vzorB64 = null;
+    if (vzorNazev) { try { vzorB64 = await blobToDataURL(await reader.soubor(vzorNazev)); vzorB64 = vzorB64.split(',')[1]; } catch (e) { varovani.push(`Vzor podpisu „${vzorNazev}“ se nepodařilo načíst, použije se vestavěný.`); } }
+    const sig = reader.typ === 'slozka' ? await podpisSlozky(reader, xlsx, vzorNazev) : '';
+    return { zdroj: reader.typ, soubor: xlsx, vzorNazev, vzorB64, ts: new Date().toISOString(), sig, nastaveni, technici, images, varovani };
   }
 
   /* ---------- sestavení podpisu (OOXML) ---------- */
@@ -220,7 +259,7 @@ const PD = (() => {
   const pripona = u => (/^data:image\/(png|jpe?g)/i.exec(u) || [0, 'png'])[1].toLowerCase().replace('jpeg', 'jpg');
 
   /* Datum v podpisu je pole DATE (aktuální datum). */
-  async function sestavOoxml(ds, t) {
+  async function sestavOoxmlVestaveny(ds, t) {
     const logoU = obr(ds, t.logo), podpisU = obr(ds, t.podpis);
     const parts = [], rels = [];
     const rnd = () => 1000 + Math.floor(Math.random() * 900000);
@@ -262,6 +301,95 @@ const PD = (() => {
     return x + '</pkg:package>';
   }
 
+  /* ---------- podpis podle vzoru (.docx ze složky) ---------- */
+  const b64ToU8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const u8ToB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const NSR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const NSA = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  const NSWP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+  const dataUrlU8 = u => b64ToU8(u.split(',')[1]);
+  const mimeExt = u => (/^data:image\/(png|jpe?g|gif)/i.exec(u) || [0, 'png'])[1].toLowerCase().replace('jpeg', 'jpg');
+  const mimeType = e => ({ png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif' }[e] || 'image/png');
+
+  async function sestavOoxmlZeVzoru(ds, t) {
+    const z = zipPolozky(dataUrlU8('data:;base64,' + ds.vzorB64).buffer);
+    if (!z['word/document.xml']) throw new Error('Vzor podpisu není platný dokument Word (chybí word/document.xml).');
+    const xml = new TextDecoder().decode(await z['word/document.xml']());
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('Vzor podpisu se nepodařilo přečíst.');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    for (const sp of [...body.childNodes].filter(n => n.localName === 'sectPr')) body.removeChild(sp);
+    if (!body.getElementsByTagNameNS(W, 'tbl').length) throw new Error('Vzor podpisu neobsahuje tabulku.');
+    for (const pe of [...doc.getElementsByTagNameNS(W, 'proofErr')]) pe.parentNode.removeChild(pe);
+
+    // 1) zástupné texty [Predlozka] [Město] … (mohou být rozdělené do více běhů w:r)
+    const hod = { PREDLOZKA: t.predlozka || 'V', MESTO: t.mesto || '', FIRMA: t.firma || '', TITULPRED: t.titulpred || '', JMENO: t.krestni || t.jmeno || '',
+      JMENA: t.krestni || t.jmeno || '', PRIJMENI: t.prijmeni || '', TITULZA: t.titulza || '', EMAIL: t.email || '', TELEFON: t.telefon || '' };
+    const neznama = new Set();
+    const prostyBeh = r => [...r.childNodes].every(n => n.localName === 'rPr' || n.localName === 't');
+    for (const p of [...doc.getElementsByTagNameNS(W, 'p')]) {
+      const behy = [...p.childNodes].filter(n => n.localName === 'r');
+      let skupina = [];
+      const zpracuj = () => {
+        if (!skupina.length) return;
+        const text = skupina.map(r => [...r.getElementsByTagNameNS(W, 't')].map(x => x.textContent).join('')).join('');
+        if (text.includes('[')) {
+          const novy = text.replace(/\[([^\]]+)\]/g, (m, k) => { const kk = norm(k); if (kk in hod) return hod[kk]; neznama.add(m); return m; });
+          const prvni = skupina[0]; const ts = prvni.getElementsByTagNameNS(W, 't');
+          let tEl = ts[0]; if (!tEl) { tEl = doc.createElementNS(W, 'w:t'); prvni.appendChild(tEl); }
+          for (let i = 1; i < ts.length; i++) ts[i].parentNode.removeChild(ts[i]);
+          tEl.textContent = novy; tEl.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+          for (const r of skupina.slice(1)) r.parentNode.removeChild(r);
+        }
+        skupina = [];
+      };
+      for (const r of behy) { if (prostyBeh(r)) skupina.push(r); else zpracuj(); }
+      zpracuj();
+    }
+
+    // 2) obrázky: 1. kresba = razítko/logo, 2. kresba = podpis (rozměry a umístění zůstávají podle vzoru)
+    const kresby = [...doc.getElementsByTagNameNS(W, 'drawing')];
+    const zdroje = [t.logo, t.podpis]; const rels = [], parts = [];
+    for (let i = 0; i < kresby.length; i++) {
+      const d = kresby[i], cesta = zdroje[i], u = cesta && ds.images[cesta] ? ds.images[cesta].url : null;
+      const beh = d.parentNode;
+      const blip = d.getElementsByTagNameNS(NSA, 'blip')[0];
+      const sz = u ? await imgSize(u) : null;
+      if (!blip || !sz) { if (beh && beh.parentNode) beh.parentNode.removeChild(beh); continue; }
+      const rid = `rIdPd${i + 1}`, ext = mimeExt(u);
+      blip.setAttributeNS(NSR, 'r:embed', rid);
+      for (const e of [...blip.childNodes].filter(n => n.localName === 'extLst')) blip.removeChild(e);     // efekty vzoru (hdphoto) se neberou
+      const ex = d.getElementsByTagNameNS(NSWP, 'extent')[0];
+      const box = { w: +ex.getAttribute('cx'), h: +ex.getAttribute('cy') };
+      const { cx, cy } = fit(sz, box.w, box.h);
+      ex.setAttribute('cx', cx); ex.setAttribute('cy', cy);
+      for (const a of d.getElementsByTagNameNS(NSA, 'ext')) if (a.hasAttribute('cx')) { a.setAttribute('cx', cx); a.setAttribute('cy', cy); }
+      const dp = d.getElementsByTagNameNS(NSWP, 'docPr')[0]; if (dp) dp.setAttribute('id', 1000 + Math.floor(Math.random() * 900000));
+      rels.push([rid, `media/pd${i + 1}.${ext}`]); parts.push([`/word/media/pd${i + 1}.${ext}`, u]);
+    }
+    // 3) čistota: bez rsid / paraId (aby se při vkládání neduplikovaly)
+    for (const el of [...doc.getElementsByTagName('*')]) for (const at of [...el.attributes]) if (/rsid|paraId|textId/i.test(at.name)) el.removeAttribute(at.name);
+
+    const root = new XMLSerializer().serializeToString(doc.documentElement);
+    const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    let x = '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage">';
+    x += `<pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml"><pkg:xmlData><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships></pkg:xmlData></pkg:part>`;
+    x += `<pkg:part pkg:name="/word/_rels/document.xml.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml"><pkg:xmlData><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      rels.map(r => `<Relationship Id="${r[0]}" Type="${REL}/image" Target="${r[1]}"/>`).join('') + '</Relationships></pkg:xmlData></pkg:part>';
+    x += `<pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"><pkg:xmlData>${root}</pkg:xmlData></pkg:part>`;
+    for (const [name, url] of parts) {
+      const m = /^data:([^;]+);base64,(.*)$/.exec(url);
+      if (m) x += `<pkg:part pkg:name="${name}" pkg:contentType="${mimeType(mimeExt(url))}" pkg:compression="store"><pkg:binaryData>${m[2]}</pkg:binaryData></pkg:part>`;
+    }
+    return { ooxml: x + '</pkg:package>', neznama: [...neznama] };
+  }
+
+  async function sestavOoxml(ds, t) {
+    if (ds.vzorB64) return sestavOoxmlZeVzoru(ds, t);
+    return { ooxml: await sestavOoxmlVestaveny(ds, t), neznama: [] };
+  }
+
   /* ---------- náhled v panelu (HTML) ---------- */
   function nahledHtml(ds, t) {
     const img = (u, alt, cls) => u ? `<img class="${cls}" src="${u}" alt="${esc(alt)}">` : `<span class="chybi">[chybí: ${esc(alt)}]</span>`;
@@ -287,5 +415,5 @@ const PD = (() => {
     root.dataset.tema = tmavy ? 'tmavy' : 'svetly';
   }
 
-  return { VERZE, esc, dnes, kliceZJmena, kvGet, kvSet, webReader, slozkaReader, nactiDataset, sestavOoxml, nahledHtml, pouzijTema, xlsxRadky };
+  return { VERZE, esc, dnes, kliceZJmena, kvGet, kvSet, webReader, slozkaReader, nactiDataset, sestavOoxml, nahledHtml, pouzijTema, xlsxRadky, podpisSlozky, norm };
 })();
