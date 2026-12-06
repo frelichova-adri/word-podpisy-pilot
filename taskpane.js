@@ -153,7 +153,7 @@
 
   function otevriDialog() {
     const url = new URL('dialog.html', location.href).href;
-    Office.context.ui.displayDialogAsync(url, { height: 40, width: 35, displayInIframe: false }, res => {
+    Office.context.ui.displayDialogAsync(url, { height: 24, width: 34, displayInIframe: false }, res => {
       if (res.status !== Office.AsyncResultStatus.Succeeded) { hlaska('Dialog se nepodařilo otevřít: ' + res.error.message, true); return; }
       dialog = res.value; let casti = [];
       dialog.addEventHandler(Office.EventType.DialogMessageReceived, async a => {
